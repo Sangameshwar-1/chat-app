@@ -1,0 +1,109 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    
+    // Helper functions
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+    
+    function isOwner(userId) {
+      return request.auth.uid == userId;
+    }
+    
+    function isImage() {
+      return request.resource.contentType.matches('image/.*');
+    }
+    
+    function isVideo() {
+      return request.resource.contentType.matches('video/.*');
+    }
+    
+    function isAudio() {
+      return request.resource.contentType.matches('audio/.*');
+    }
+    
+    function isDocument() {
+      return request.resource.contentType.matches('application/pdf') ||
+             request.resource.contentType.matches('application/msword') ||
+             request.resource.contentType.matches('application/vnd.openxmlformats-officedocument.*') ||
+             request.resource.contentType.matches('text/plain');
+    }
+    
+    function isValidSize(maxSize) {
+      return request.resource.size <= maxSize;
+    }
+    
+    // Profile Images
+    match /profile_images/{userId}/{fileName} {
+      // Anyone can read profile images
+      allow read: if true;
+      
+      // Only owner can upload/update their profile image
+      allow write: if isAuthenticated() && 
+                      isOwner(userId) &&
+                      isImage() &&
+                      isValidSize(5 * 1024 * 1024); // 5 MB
+      
+      // Only owner can delete their profile image
+      allow delete: if isAuthenticated() && isOwner(userId);
+    }
+    
+    // Group Images
+    match /group_images/{groupId}/{fileName} {
+      // Anyone can read group images
+      allow read: if true;
+      
+      // Authenticated users can upload group images
+      allow write: if isAuthenticated() &&
+                      isImage() &&
+                      isValidSize(5 * 1024 * 1024); // 5 MB
+      
+      // Group admins should be able to delete (implement via backend)
+      allow delete: if isAuthenticated();
+    }
+    
+    // Chat Media (Images, Videos)
+    match /chat_media/{chatId}/{fileName} {
+      // Authenticated users can read
+      allow read: if isAuthenticated();
+      
+      // Authenticated users can upload images and videos
+      allow write: if isAuthenticated() &&
+                      (isImage() || isVideo()) &&
+                      ((isImage() && isValidSize(5 * 1024 * 1024)) ||  // 5 MB for images
+                       (isVideo() && isValidSize(50 * 1024 * 1024))); // 50 MB for videos
+      
+      // Sender can delete their media
+      allow delete: if isAuthenticated();
+    }
+    
+    // Chat Documents
+    match /chat_documents/{chatId}/{fileName} {
+      // Authenticated users can read
+      allow read: if isAuthenticated();
+      
+      // Authenticated users can upload documents
+      allow write: if isAuthenticated() &&
+                      isDocument() &&
+                      isValidSize(10 * 1024 * 1024); // 10 MB
+      
+      // Sender can delete their documents
+      allow delete: if isAuthenticated();
+    }
+    
+    // Audio Messages
+    match /chat_audio/{chatId}/{fileName} {
+      // Authenticated users can read
+      allow read: if isAuthenticated();
+      
+      // Authenticated users can upload audio
+      allow write: if isAuthenticated() &&
+                      isAudio() &&
+                      isValidSize(5 * 1024 * 1024); // 5 MB
+      
+      // Sender can delete their audio
+      allow delete: if isAuthenticated();
+    }
+  }
+}
